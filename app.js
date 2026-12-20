@@ -1,3 +1,6 @@
+import {sharing} from './pair.js'
+import {rank,loadRatings} from './ai.js'
+import {places} from './places.js'
 import {plan,edit} from './plan.js'
 import {records,journal,record} from './journal.js'
 import {validate} from './backup.js'
@@ -31,7 +34,7 @@ function load(id){
  }
  })
 }
-async function save(){
+async function save(remote=false){
  if(busy)throw Error('저장 중입니다.')
  busy=true;document.body.inert=true
  try{
@@ -44,7 +47,7 @@ async function save(){
  store.put({revision:revision+1,trips},'state')
  }
  })
- revision++;close();render()
+ revision++;close();render();if(!remote)pair.changed()
  }catch(e){close();await load(trip?.id);throw e}
  finally{busy=false;document.body.inert=false}
 }
@@ -67,11 +70,24 @@ function place(x){
 function cover(kicker,title,sub){
  return `<section class="hero"><svg viewBox="0 0 220 180" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="163" cy="61" r="29" fill="#ffca88"/><path fill="#69afa1" d="M0 180L126 84L170 119L220 75V180Z"/><path fill="#368e82" d="M0 180L85 122L130 151L220 99V180Z"/><path fill="#195d58" d="M0 180Q160 123 220 149V180Z"/></svg><small>${esc(kicker)}</small><h1>${esc(title)}</h1><p>${esc(sub)}</p></section>`
 }
+function destination(formNode){
+ const section=formNode.querySelector('[data-chooser]')
+ section.hidden=false
+ function draw(){
+   const region=section.querySelector('[data-region]').value
+   const theme=section.querySelector('[data-theme]').value
+   const ranked=rank(places.filter(p=>region==='전체'||p.region===region),loadRatings(),theme)
+   const box=section.querySelector('[data-results]')
+   box.innerHTML=ranked.slice(0,3).map((p,i)=>`<article class="card stack"><h3>${p.city}</h3><small>${p.tags.join(' · ')} · ${p.title}</small><p>${p.memo}</p><div class="row"><a href="${esc(p.source)}" target="_blank" rel="noreferrer">관광 정보</a><button type="button" data-pick="${i}">이 도시 선택</button></div></article>`).join('')
+   box.querySelectorAll('button').forEach(b=>b.onclick=()=>{formNode.elements.city.value=ranked[Number(b.dataset.pick)].city;section.hidden=true;formNode.elements.city.focus()})
+ }
+ section.onchange=draw;draw()
+}
 function list(){
- main.innerHTML=cover('TRAVEL JOURNAL','내 여행','계획부터 여행기까지 한곳에')+`<button class="primary" id="new">＋ 새 여행 만들기</button>`+
+ main.innerHTML=cover('TRAVEL JOURNAL','내 여행','계획부터 여행기까지 한곳에')+`<button class="primary" id="new">＋ 새 여행 만들기</button><button id="discover">어디로 갈까? 여행지 추천</button>`+
  trips.map((t,i)=>`<button class="card trip" data-trip="${i}"><h2>${esc(t.name)}</h2>${esc(t.city)} · ${t.people}명<br><small>${t.start} — ${t.end}　 일정 ${t.items.length} · 기록 ${t.records.length}</small></button>`).join('')+
  `<p class="muted">이 브라우저에만 저장됩니다. 기기를 옮기거나 사이트 데이터를 지우기 전에 여행별로 백업해 주세요.</p><label>백업에서 여행 추가<input type="file" accept=".json" id="import"></label>`
- $('#new').onclick=()=>form()
+ $('#new').onclick=()=>form();$('#discover').onclick=()=>form(null,true)
  main.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{trip=trips[b.dataset.trip];go(0)})
  $('#import').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
@@ -84,8 +100,9 @@ function list(){
  finally{e.target.value=''}
  }
 }
-function form(t){
+function form(t,discover=false){
  const body=modal(t?'여행 정보 수정':'새 여행 만들기',`<form>
+ <button type="button" data-find>목적지 미정 · 도시 추천받기</button><section hidden data-chooser class="stack"><h3>어떤 여행을 하고 싶으세요?</h3><label>여행 지역<select data-region><option>전체</option><option>국내</option><option>일본</option></select></label><label>관심사<select data-theme><option>전체</option><option>역사</option><option>자연</option><option>전망</option></select></label><div class="stack" data-results></div></section>
  <label>도시<input name="city" required maxlength="80" placeholder="예) 가고시마" value="${esc(t?.city)}"></label>
  <label>여행명<input name="name" maxlength="80" placeholder="비우면 도시명으로 만들어요" value="${esc(t?.name)}"></label>
  <label>시작일<input type="date" name="start" required value="${t?.start||local()}"></label>
@@ -93,6 +110,7 @@ function form(t){
  <label>인원<input type="number" name="people" min="1" max="99" required value="${t?.people||2}"></label>
  <button class="primary">${t?'수정 완료':'여행 만들기'}</button></form>`)
  const f=body.querySelector('form')
+ f.querySelector('[data-find]').onclick=()=>destination(f);if(discover)destination(f)
  f.elements.start.onchange=()=>{if(f.elements.end.value<f.elements.start.value)f.elements.end.value=f.elements.start.value}
  f.onsubmit=e=>{
  e.preventDefault()
@@ -139,7 +157,7 @@ function render(){
  Array.from(nav.children).forEach((b,i)=>b.onclick=()=>go(i))
  main.innerHTML='<div class="stack"></div>'
  if(tab)main.insertAdjacentHTML('afterbegin','<div class="muted">'+esc(trip.name)+' · '+trip.start+' — '+trip.end+'</div>')
- ;[today,plan,records,journal][tab](main.firstChild,trip,api())
+ ;[today,plan,records,journal][tab](main.lastChild,trip,api())
 }
 $('#home').onclick=()=>{trip=null;go(0)}
 $('#settings').onclick=()=>{
@@ -152,6 +170,13 @@ $('#settings').onclick=()=>{
  }
  $('#delete').onclick=()=>{if(confirm(trip.name+'의 잠긴 일정과 모든 기록까지 영구 삭제할까요?')){trips=trips.filter(x=>x!==trip);trip=null;commit()}}
 }
+const pair=sharing({button:$('#pair'),modal,close,toast,esc,current:()=>trip,find:id=>trips.find(t=>t.id===id),blocked:()=>busy||dialog.open&&!$('#cancelPair'),apply:async(value,copy)=>{
+ const i=trips.findIndex(t=>t.id===value.id)
+ if(copy&&i>=0){const old=structuredClone(trips[i]);old.id=uid();old.name=old.name.slice(0,68)+' (연결 전 사본)';trips.push(old)}
+ if(i<0)trips.unshift(value);else trips[i]=value
+ if(!trip||trip.id===value.id||i<0)trip=value
+ await save(true)
+}})
 const open=indexedDB.open('travel-assistant-v1:'+new URL('./',location.href).pathname,1)
 open.onupgradeneeded=()=>open.result.createObjectStore('data')
 open.onsuccess=()=>{db=open.result;load().catch(()=>open.onerror())}

@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#124e48">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ko.wikipedia.org https://en.wikipedia.org; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>여행비서</title><link rel="stylesheet" href="style.css"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon192.png"><link rel="icon" href="icon192.png"></head>
-<body><header><button id="home"><img src="icon192.png" width="32" alt=""> 여행비서</button><button id="settings">내 여행</button></header>
+<body><header><button id="home"><img src="icon192.png" width="32" alt=""> 여행비서</button><button id="pair">함께 쓰기</button><button id="settings">내 여행</button></header>
 <main id="main">여행을 불러오는 중…</main><nav hidden></nav>
 <dialog><div class="row"><h2 id="title"></h2><button id="close" aria-label="닫기">✕</button></div><div id="body"></div></dialog>
 <div id="toast" role="status"></div><script type="module" src="app.js"></script></body></html>

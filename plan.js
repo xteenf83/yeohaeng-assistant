@@ -1,3 +1,5 @@
+import {recommend} from './ai.js'
+import {places} from './places.js'
 const kinds = ['가볼 곳', '먹을 곳', '숙소', '교통', '기타']
 
 function verifiedSource(value) {
@@ -166,7 +168,8 @@ export function plan(root,trip,api) {
     <div class="row" style="justify-content:space-between"><h2>장소 후보 · ${trip.candidates.length}</h2><button data-do="candidate">＋ 후보 추가</button></div>
     <div class="card stack">
       ${trip.candidates.length?'':'<strong>'+e(trip.city)+'에서 어디로 갈까요?</strong>'}
-      <div class="row"><button class="primary" data-do="ask">KH에게 추천 요청</button><button data-do="receive">답변 가져오기</button></div>
+      <button class="primary" data-do="recommend">취향 맞춤 장소 추천</button>
+      <div class="row"><button data-do="ask">KH에게 추천 요청</button><button data-do="receive">답변 가져오기</button></div>
     </div>
     ${trip.candidates.map((x,i)=>`<article class="card stack" data-candidate="${i}">
       <div class="muted">${e(x.kind||'장소')}</div><h3>${e(x.title)}</h3>
@@ -205,6 +208,7 @@ export function plan(root,trip,api) {
           save(api)
         }
         return
+      case 'recommend': return recommend(trip,api,places)
       case 'ask': return request(trip,api)
       case 'receive': return receive(trip,api)
       case 'notes': {
