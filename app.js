@@ -1,6 +1,5 @@
 import {sharing} from './pair.js'
-import {rank,loadRatings} from './ai.js'
-import {places} from './places.js'
+import {chooserHTML,destination} from './discovery.js'
 import {plan,edit} from './plan.js'
 import {records,journal,record} from './journal.js'
 import {validate} from './backup.js'
@@ -70,19 +69,6 @@ function place(x){
 function cover(kicker,title,sub){
  return `<section class="hero"><svg viewBox="0 0 220 180" preserveAspectRatio="xMaxYMax slice" aria-hidden="true"><circle cx="163" cy="61" r="29" fill="#ffca88"/><path fill="#69afa1" d="M0 180L126 84L170 119L220 75V180Z"/><path fill="#368e82" d="M0 180L85 122L130 151L220 99V180Z"/><path fill="#195d58" d="M0 180Q160 123 220 149V180Z"/></svg><small>${esc(kicker)}</small><h1>${esc(title)}</h1><p>${esc(sub)}</p></section>`
 }
-function destination(formNode){
- const section=formNode.querySelector('[data-chooser]')
- section.hidden=false
- function draw(){
-   const region=section.querySelector('[data-region]').value
-   const theme=section.querySelector('[data-theme]').value
-   const ranked=rank(places.filter(p=>region==='전체'||p.region===region),loadRatings(),theme)
-   const box=section.querySelector('[data-results]')
-   box.innerHTML=ranked.slice(0,3).map((p,i)=>`<article class="card stack"><h3>${p.city}</h3><small>${p.tags.join(' · ')} · ${p.title}</small><p>${p.memo}</p><div class="row"><a href="${esc(p.source)}" target="_blank" rel="noreferrer">관광 정보</a><button type="button" data-pick="${i}">이 도시 선택</button></div></article>`).join('')
-   box.querySelectorAll('button').forEach(b=>b.onclick=()=>{formNode.elements.city.value=ranked[Number(b.dataset.pick)].city;section.hidden=true;formNode.elements.city.focus()})
- }
- section.onchange=draw;draw()
-}
 function list(){
  main.innerHTML=cover('TRAVEL JOURNAL','내 여행','계획부터 여행기까지 한곳에')+`<button class="primary" id="new">＋ 새 여행 만들기</button><button id="discover">어디로 갈까? 여행지 추천</button>`+
  trips.map((t,i)=>`<button class="card trip" data-trip="${i}"><h2>${esc(t.name)}</h2>${esc(t.city)} · ${t.people}명<br><small>${t.start} — ${t.end}　 일정 ${t.items.length} · 기록 ${t.records.length}</small></button>`).join('')+
@@ -102,25 +88,26 @@ function list(){
 }
 function form(t,discover=false){
  const body=modal(t?'여행 정보 수정':'새 여행 만들기',`<form>
- <button type="button" data-find>목적지 미정 · 도시 추천받기</button><section hidden data-chooser class="stack"><h3>어떤 여행을 하고 싶으세요?</h3><label>여행 지역<select data-region><option>전체</option><option>국내</option><option>일본</option></select></label><label>관심사<select data-theme><option>전체</option><option>역사</option><option>자연</option><option>전망</option></select></label><div class="stack" data-results></div></section>
- <label>도시<input name="city" required maxlength="80" placeholder="예) 가고시마" value="${esc(t?.city)}"></label>
  <label>여행명<input name="name" maxlength="80" placeholder="비우면 도시명으로 만들어요" value="${esc(t?.name)}"></label>
  <label>시작일<input type="date" name="start" required value="${t?.start||local()}"></label>
  <label>종료일<input type="date" name="end" required value="${t?.end||local()}"></label>
  <label>인원<input type="number" name="people" min="1" max="99" required value="${t?.people||2}"></label>
+ <button type="button" data-find>목적지 미정 · 여행지 추천</button>${chooserHTML}
+ <label>도시<input name="city" required maxlength="80" placeholder="예) 가고시마" value="${esc(t?.city)}"></label>
  <button class="primary">${t?'수정 완료':'여행 만들기'}</button></form>`)
  const f=body.querySelector('form')
- f.querySelector('[data-find]').onclick=()=>destination(f);if(discover)destination(f)
+ f.dataset.brief=t?.brief||'';const choose=()=>destination(f,esc);f.querySelector('[data-find]').onclick=choose;if(discover)choose()
  f.elements.start.onchange=()=>{if(f.elements.end.value<f.elements.start.value)f.elements.end.value=f.elements.start.value}
  f.onsubmit=e=>{
  e.preventDefault()
- const data=Object.fromEntries(new FormData(f));data.people=Number(data.people);data.city=data.city.trim()
+ const data=Object.fromEntries(new FormData(f));if(f.dataset.brief)data.brief=f.dataset.brief;data.people=Number(data.people);data.city=data.city.trim()
  if(!data.city)return toast('도시를 입력해 주세요.')
  data.name=data.name.trim()||(data.city+' 여행').slice(0,80)
  const diff=Date.parse(data.end)-Date.parse(data.start)
  if(!(diff>=0&&diff<=365*day)||data.start.length!==10||data.end.length!==10)return toast('여행 기간을 1~366일로 지정해 주세요.')
  if(t){
  if([...t.items,...t.records].some(x=>x.date<data.start||x.date>data.end))return toast('기간 밖에 일정 또는 기록이 남아 있어요.')
+ if(!data.brief)delete t.brief
  Object.assign(t,data)
  }else{
  trip={...data,id:uid(),items:[],records:[],candidates:[],notes:''}
@@ -156,7 +143,7 @@ function render(){
  nav.innerHTML=['오늘','계획','기록','여행기'].map((s,i)=>`<button class="${tab===i?'active':''}" aria-current="${tab===i?'page':'false'}"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${['M3 11L12 3L21 11V21H15V14H9V21H3Z','M3 6H21V21H3ZM7 3V8M17 3V8M3 11H21M8 16H12','M4 20L5 15L17 3L21 7L9 19ZM14 6L18 10','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21'][i]}"/></svg>${s}</button>`).join('')
  Array.from(nav.children).forEach((b,i)=>b.onclick=()=>go(i))
  main.innerHTML='<div class="stack"></div>'
- if(tab)main.insertAdjacentHTML('afterbegin','<div class="muted">'+esc(trip.name)+' · '+trip.start+' — '+trip.end+'</div>')
+ if(tab)main.insertAdjacentHTML('afterbegin','<div class="muted">'+esc(trip.name)+' · '+trip.start+' — '+trip.end+(trip.brief?'<br>'+esc(trip.brief):'')+'</div>')
  ;[today,plan,records,journal][tab](main.lastChild,trip,api())
 }
 $('#home').onclick=()=>{trip=null;go(0)}

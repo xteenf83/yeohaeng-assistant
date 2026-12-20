@@ -35,7 +35,8 @@ export function validate(trip) {
     const allowed = new Set(['id',...keys.split(' ')])
     check(Object.keys(value).every(k=>allowed.has(k)))
   }
-  entity(trip,'name city start end people items candidates notes records')
+  entity(trip,'name city start end people items candidates notes records brief')
+  check(trip.brief===undefined || string(trip.brief,1500))
   check(required(trip.name,80) && required(trip.city,80) && string(trip.notes,20000))
   check(Number.isInteger(trip.people) && trip.people>=1 && trip.people<=99)
   check(date(trip.start) && date(trip.end) && trip.end>=trip.start && Date.parse(trip.end)-Date.parse(trip.start)<=365*86400000)

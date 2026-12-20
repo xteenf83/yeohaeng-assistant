@@ -11,7 +11,7 @@ export function merge(base,host,guest){
    return h
  }
  const out={...host}
- for(const key of ['name','city','notes','people'])out[key]=choose(base[key],host[key],guest[key])
+ for(const key of ['name','city','notes','people','brief'])out[key]=choose(base[key],host[key],guest[key])
  ;[out.start,out.end]=choose([base.start,base.end],[host.start,host.end],[guest.start,guest.end])
  for(const key of ['items','records','candidates']){
    const [b,h,g]=[base,host,guest].map(t=>new Map(t[key].map(x=>[x.id,x])))
